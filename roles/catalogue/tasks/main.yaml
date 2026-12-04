@@ -1,3 +1,7 @@
+- name: print variables
+  debug:
+    msg: "COURSE: {{ course }}, DURATION: {{ duration }}, TRAINER: {{ trainer }}"
+
 - name: application setup
   include_role:
     name: common
@@ -5,91 +9,37 @@
 
 - name: nodejs setup
   include_role:
-      name: common
-      tasks_from: nodejs
-  # - name: disable default nodejs
-  #   command: dnf module disable nodejs -y
+    name: common
+    tasks_from: nodejs
 
-  # - name: enable nodejs24
-  #   command: dnf module enable nodejs:24 -y
+- name: systemd setup
+  include_role:
+    name: common
+    tasks_from: systemd-setup
 
-  # - name: install nodejs
-  #   dnf:
-  #     name: nodejs
-  #     state: present
+- name: copy mongo repo
+  copy:
+    src: mongo.repo
+    dest: /etc/yum.repos.d/mongo.repo
 
-  # - name: create roboshop system user
-  #   user:
-  #     name: roboshop
-  #     create_home: false
-  #     home: /app
-  #     system: true
-  #     shell: /sbin/nologin
-  #     comment: "roboshop system user"
+- name: install mongodb client
+  dnf:
+    name: mongodb-mongosh
+    state: present
 
-  # - name: remove existing app directory
-  #   file:
-  #     path: /app
-  #     state: absent
+- name: check products loaded or not
+  command: mongosh --host "{{ mongodb_host }}" --quiet --eval 'db.getSiblingDB("catalogue").products.countDocuments()'
+  register: product_count
 
-  # - name: remove catalogue.zip
-  #   file:
-  #     path: /tmp/catalogue.zip
-  #     state: absent
+- name: print product_count
+  debug:
+    msg: "{{ product_count }}"
 
-  # - name: create app directory
-  #   file:
-  #     path: /app
-  #     state: directory
+- name: load the products
+  shell: mongosh --host "{{ mongodb_host }}" < /app/db/master-data.js
+  when: product_count.stdout | int == 0
 
-  # - name: download catalogue application
-  #   get_url:
-  #     url: https://raw.githubusercontent.com/daws-92s/roboshop-documentation/refs/heads/main/artifacts/catalogue-v4.zip
-  #     dest: /tmp/catalogue.zip
-
-  # - name: unzip catalogue
-  #   unarchive:
-  #     src: /tmp/catalogue.zip
-  #     dest: /app
-  #     remote_src: yes
-
-  # - name: install dependencies
-  #   community.general.npm:
-  #     path: /app
-  
-  # - name: copy catalogue service
-  #   template:
-  #     src: catalogue.service.j2
-  #     dest: /etc/systemd/system/catalogue.service
-
-  # - name: copy mongo repo
-  #   copy:
-  #     src: mongo.repo
-  #     dest: /etc/yum.repos.d/mongo.repo
-
-  # - name: install mongodb client
-  #   dnf:
-  #     name: mongodb-mongosh
-  #     state: present
-
-  # - name: check products loaded or not
-  #   command: mongosh --host "{{ mongodb_host }}" --quiet --eval 'db.getSiblingDB("catalogue").products.countDocuments()'
-  #   register: product_count
-
-  # - name: print product_count
-  #   debug:
-  #     msg: "{{ product_count }}"
-
-  # - name: load the products
-  #   shell: mongosh --host "{{ mongodb_host }}" < /app/db/master-data.js
-  #   when: product_count.stdout | int == 0
-
-  # - name: daemon reload
-  #   systemd_service:
-  #     daemon_reload: true
-
-  # - name: start and enable catalogue
-  #   service:
-  #     name: catalogue
-  #     state: restarted
-  #     enabled: yes
+- name: restart application
+  include_role:
+    name: common
+    tasks_from: restart
